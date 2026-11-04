@@ -166,7 +166,7 @@ export const bookRoutes: FastifyPluginAsync = async (app) => {
     if (body.data.kind === 'cover') {
       const format = FORMAT_PRESETS[book.formatId];
       if (!format || !formatHasCover(format)) {
-        return reply.code(409).send({ statusCode: 409, error: 'Conflict', message: `${format?.name ?? book.formatId} is a home-print format and has no cover; choose a Lulu format for a cover PDF` });
+        return reply.code(409).send({ statusCode: 409, error: 'Conflict', message: `${format?.name ?? book.formatId} is a home-print format and has no cover; choose a CEWE or Lulu format for a cover PDF` });
       }
       if (!book.cover) return reply.code(409).send({ statusCode: 409, error: 'Conflict', message: 'The book has no cover yet. Lay it out again or set one on the book page' });
     }

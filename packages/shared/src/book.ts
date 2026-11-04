@@ -445,12 +445,20 @@ export const CoverGeometry = z.object({
   widthIn: z.number().positive(),
   heightIn: z.number().positive(),
   spineIn: z.number().nonnegative(),
-  /** Paper beyond the trim on every outer edge (wrap for hardcovers, bleed otherwise). */
+  /** Paper beyond the panels on the left and right edges (wrap for hardcovers, bleed otherwise); top and bottom too unless `wrapYIn` says otherwise. */
   wrapIn: z.number().nonnegative(),
-  /** Left edge of the front cover's trim box, from the sheet's left edge. */
+  /** Paper beyond the panels at the top and bottom, when it differs from `wrapIn` (CEWE's wide hardcovers: 15 mm sides, 10 mm top and bottom). */
+  wrapYIn: z.number().nonnegative().optional(),
+  /**
+   * Size of the front (and back) cover panel when it is not the page trim: a CEWE hardcover's board
+   * overhangs the pages (205 × 270 mm pages, 210 × 275 mm panels). Absent = the trim size.
+   */
+  panelWidthIn: z.number().positive().optional(),
+  panelHeightIn: z.number().positive().optional(),
+  /** Left edge of the front cover's panel, from the sheet's left edge. */
   frontLeftIn: z.number().nonnegative(),
-  /** estimate = caliper × pages (M4); lulu = Lulu's /cover-dimensions/ answer (M5). */
-  source: z.enum(['estimate', 'lulu']),
+  /** estimate = caliper × pages (M4); lulu = Lulu's /cover-dimensions/ answer (M5); cewe = CEWE's spine table. */
+  source: z.enum(['estimate', 'lulu', 'cewe']),
 });
 export type CoverGeometry = z.infer<typeof CoverGeometry>;
 

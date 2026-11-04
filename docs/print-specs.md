@@ -1,6 +1,6 @@
 # Print specifications
 
-What the renderer produces and why. Sources: Lulu's print specifications (verified 2026-09-11), Chromium's PDF output behaviour, and the decisions in [design.md](design.md). Presets live in `packages/shared/src/format.ts`.
+What the renderer produces and why. Sources: Lulu's print specifications (verified 2026-09-11), CEWE's PDF upload rules and template generator (verified 2026-11-04, see [CEWE](#cewe)), Chromium's PDF output behaviour, and the decisions in [design.md](design.md). Presets live in `packages/shared/src/format.ts`.
 
 ## Page geometry
 
@@ -38,6 +38,30 @@ Presets (`FORMAT_PRESETS`): Lulu `0850X0850` 8.5 in square (default), `0750X0750
 - The cover template (`cover-editorial`) uses trim-width units: back cover x in [-1, 0], front in [0, 1]; the renderer inserts the spine at 0 and stretches bleed slots to the sheet edge so the hero photo wraps the boards. Text sits on the front over a soft scrim (title, rule, dates), the blurb on the back; spine text reads bottom-to-top and is drawn only when the spine is at least 0.25 in wide.
 - The cover is created with the first layout (best-scored placed photo, framed on its faces; title, dates and spine text inherited from the book) and edited on the book page (photo, title, subtitle, spine, back-cover text) or laid out by hand in the editor's cover view (M6): every slot but the spine can be moved, resized and rotated, and text boxes can be added; frames keep the back/front convention, so a box at x < 0 sits on the back cover.
 - Same font, colour and image rules as the interior; a pdf-lib post-pass checks that the one page measures the geometry's width × height in points.
+
+## CEWE
+
+CEWE (Germany) prints a CEWE FOTOBUCH from two PDFs made outside its own editor: one for the inner pages, one for the cover, uploaded on [cewe.de/cewe-fotobuch-von-pdf-konfigurator.html](https://www.cewe.de/cewe-fotobuch-von-pdf-konfigurator.html). CEWE describes the route for InDesign users ([cewe.de/cewe-fotobuch-von-pdf-bestellen.html](https://www.cewe.de/cewe-fotobuch-von-pdf-bestellen.html), user guide `User_Guide-CEWE_FOTOBUCH_mit_Adobe_InDesign_gestalten-3.pdf`) and ships a *Vorlagen-Generator* that writes matching InDesign templates and an export preset. Its data is where every number below comes from.
+
+**Source data.** The generator (0.1.25 of 2023-09-06, the newest on CEWE's update server on 2026-11-04) is a Java app; its jar carries `tc_init.zip` with `tc_data/tc_fotobook.xml` (per product: trim, bleed, safety, cover extras, spine table; lengths in 1/10 mm), `tc_config.xml` (product names, page ranges), the InDesign templates (`Templates/*.fbb`, IDML) and `CEWE_FOTOBUCH_v3.0.joboptions`. `packages/shared/scripts/cewe_parse.py` and `cewe_gen_ts.py` turn that into `packages/shared/src/cewe-data.ts` (46 products). Regenerate from a newer generator rather than editing the table. `packages/layout/src/cover.test.ts` checks the cover formula against the sheet size of every cover template in the generator.
+
+**Products.** One format preset per CEWE article (`cewe-alb15` = ALB15, CEWE FOTOBUCH Groß Hardcover, Digitaldruck Standard): seven sizes (Groß 205 × 270 mm, Groß Panorama 270 × 205, Compact Panorama 190 × 148, Quadratisch 205 × 205, XL 290 × 290, XXL 270 × 356, XXL Panorama 382 × 290) times hard or soft cover times paper (Digitaldruck Standard, Premium-Matt, mit Hochglanz-Veredelung; Fotopapier matt, glänzend, Premium-Matt, which are layflat). The format is chosen when the book is created; the default for a new book is `cewe-alb17` (Quadratisch Hardcover).
+
+**Inner pages PDF.**
+- 26 pages at least, then steps of 4 (26, 30, 34, …), at most 74 to 202 depending on the product. `pageMultiple` counts from `minPages`, so the paginator pads to the next valid count.
+- Page 1 is a single right-hand page, then spreads; the last page is a left-hand page.
+- Single pages, **3 mm bleed on the outer, top and bottom edges and none at the spine** (`bleedInside: false`; the template's `DocumentBleedInsideOrLeftOffset` is 0). The renderer draws every sheet with bleed all round, then cuts the spine-side strip off the MediaBox: recto pages lose the left 3 mm, versos the right. A Groß page is 208 × 276 mm.
+- TrimBox and BleedBox set on every page, as InDesign's export writes them. No crop marks (CEWE adds its own).
+- 5 mm safety margin; the gutter keeps the 0.375 in default.
+
+**Cover PDF.** One sheet: back panel, spine, front panel, bleed or wrap around. A panel is the page plus the board overhang (`coverextrahorizontal` per panel, `coverextravertical` in total: 5 or 6 mm on hardcovers, 7 × 6 mm on XXL Panorama, 0 on softcovers). The spine comes from the product's table by page count (Groß Hardcover Digitaldruck: 7 mm for 26–38 pages, 8.3 mm for 42–54, … 18.7 mm at 202); ALB45's table skips 174 pages, which takes the 178-page width. Bleed is 10 mm all round, except the Compact Panorama and XXL Panorama hardcovers: 15 mm left and right, 10 mm top and bottom. Groß Hardcover, 26 pages: 2 × (205 + 5) + 7 = 427 × 275 mm, 447 × 295 mm with bleed. `CoverGeometry` carries `panelWidthIn` / `panelHeightIn` and `wrapYIn` for this; source `cewe`. CEWE prints a barcode on the back cover (the template's info layer shows where); keep the lower back cover free of anything important.
+
+**PDF standard.** The export preset writes PDF 1.3, sRGB (`sRGB IEC61966-2.1`), images downsampled to 300 ppi, fonts embedded and subset, no spot colours, and CEWE's preflight rejects a wrong PDF version. CEWE converts sRGB to each press and paper itself and applies no sharpening. PDF 1.3 has no transparency and no object streams, so for `pdfVersion: '1.3'`:
+- pages whose resources use transparency (soft masks, alpha below 1, blend modes, transparency groups) are screenshotted again at the render's ppi (300 for print and cover) and placed as one JPEG (quality 92, 4:4:4); this always happens to the cover (its text scrim is a gradient with alpha) and should never happen to an inner page with the stock templates (the render warns, naming the page, when it does);
+- a page that only declares a transparency group loses the declaration;
+- the document is rebuilt from the pages so no unreferenced transparent object stays in the file, saved without object streams, and the header is written as `%PDF-1.3` (pdf-lib always writes 1.7; the digit has the same length, so cross-reference offsets stay valid).
+
+**Upload.** The book page's *Order from CEWE* card names the product and page count to choose on CEWE's upload page and links the newest print and cover PDFs rendered after the last change. CEWE runs a quick format check on upload and a preflight within about 30 minutes, then emails an order confirmation or a list of errors. It adds a white spread with its barcode and logo at the end of the book.
 
 ## Colophon, QR code and maps (M7)
 

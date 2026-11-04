@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { FORMAT_PRESETS, PX_PER_IN, type Book, type BookAsset, type BookCover, type BookFormat, type Crop, type Page, type SlotContent, type SlotSpec, type Theme } from '@bookbinder/shared';
+import { FORMAT_PRESETS, PX_PER_IN, hasCover as formatHasCover, type Book, type BookAsset, type BookCover, type BookFormat, type Crop, type Page, type SlotContent, type SlotSpec, type Theme } from '@bookbinder/shared';
 import {
   clampFrameToPage,
   NO_FOLIO_TEMPLATE_IDS,
@@ -30,7 +30,7 @@ import { DesignOverlay, DesignPanel, ShortcutHelp, useDesignDrag, type DesignSur
 import { CropPanel, useCropDrag } from '../components/CropTool.tsx';
 import { keys, useAiJobs, useBook, useBookAssets, useLayoutBook, useRenders, useSaveBook, useShares } from '../lib/queries.ts';
 import { errorMessage, isApiError, thumbnailUrl } from '../lib/api.ts';
-import { themeFor } from '../lib/format.ts';
+import { spineLabel, themeFor } from '../lib/format.ts';
 import {
   addPhoto,
   captionSlotId,
@@ -277,7 +277,7 @@ function Editor({ book, assets, format, theme }: EditorProps) {
   }, [dirty]);
 
   const spreads = useMemo(() => toSpreads(pages), [pages]);
-  const hasCover = format.vendor === 'lulu' && Boolean(doc.cover);
+  const hasCover = formatHasCover(format) && Boolean(doc.cover);
   const view: 'spread' | 'cover' = hasCover && search.get('view') === 'cover' ? 'cover' : 'spread';
   // ?page=N (from preflight links) wins over ?spread=N.
   const requestedPage = search.get('page');
@@ -969,7 +969,7 @@ function Editor({ book, assets, format, theme }: EditorProps) {
             {book.title}
           </div>
           <span className="muted small editor__where">
-            {view === 'cover' ? `Cover · spine ${geometry.spineIn.toFixed(2)} in (${luluGeometry ? 'Lulu' : 'est.'})` : `Spread ${spreadIndex + 1} of ${spreads.length}${spread ? ` · ${spreadLabel(spread)}` : ''}`}
+            {view === 'cover' ? `Cover · ${spineLabel(format, geometry)}` : `Spread ${spreadIndex + 1} of ${spreads.length}${spread ? ` · ${spreadLabel(spread)}` : ''}`}
           </span>
         </div>
         <div className="row" style={{ gap: 10 }}>

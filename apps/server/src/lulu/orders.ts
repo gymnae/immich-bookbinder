@@ -727,7 +727,7 @@ export class OrderService {
   private readyFiles(book: Book): { format: (typeof FORMAT_PRESETS)[string] & { luluTrim: string }; print: RenderJob; cover: RenderJob; printFile: string; coverFile: string } {
     const format = FORMAT_PRESETS[book.formatId];
     if (!format) throw new OrderError(400, `Unknown format ${book.formatId}`);
-    if (format.vendor !== 'lulu' || !format.luluTrim) throw new OrderError(409, `${format.name} is a home-print format; Lulu cannot print it.`);
+    if (format.vendor !== 'lulu' || !format.luluTrim) throw new OrderError(409, `${format.name} is not a Lulu format; Lulu cannot print it.`);
     const renders = this.deps.renders.list(book.id);
     const preflight = preflightBook({ book, format, assets: this.deps.books.assetMap(book.id), renders });
     const errors = preflight.items.filter((i) => i.level === 'error');

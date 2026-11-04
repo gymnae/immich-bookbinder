@@ -1,14 +1,20 @@
-import { FORMAT_PRESETS, resolveTheme } from '@bookbinder/shared';
-import type { Book, BookStatus, LuluBinding, OrderStatus, Theme, ThemeOverrides } from '@bookbinder/shared';
+import { CEWE_FAMILIES, FORMAT_PRESETS, ceweProduct, resolveTheme } from '@bookbinder/shared';
+import type { Book, BookFormat, BookStatus, CoverGeometry, LuluBinding, OrderStatus, Theme, ThemeOverrides } from '@bookbinder/shared';
 
 const numberFmt = new Intl.NumberFormat(undefined);
 export const formatNumber = (n: number | undefined | null): string =>
   n === undefined || n === null ? '—' : numberFmt.format(n);
 
-/** "8.5 × 8.5 in" for a format id; falls back to the raw id when unknown. */
+/** "8.5 × 8.5 in" (or "20,5 × 20,5 cm" for CEWE) for a format id; falls back to the raw id when unknown. */
 export function formatTrim(formatId: string): string {
   const f = FORMAT_PRESETS[formatId];
   if (!f) return formatId;
+  const cewe = ceweProduct(f);
+  if (cewe) {
+    const [w, h] = CEWE_FAMILIES[cewe.family].trimMm;
+    const cm = (mm: number): string => String(mm / 10).replace('.', ',');
+    return `${cm(w)} × ${cm(h)} cm`;
+  }
   return `${trimNumber(f.trimWidthIn)} × ${trimNumber(f.trimHeightIn)} in`;
 }
 
@@ -26,6 +32,8 @@ const BINDING_NAMES: Record<LuluBinding, string> = {
 
 export function bindingName(binding: LuluBinding | undefined, formatId: string): string {
   const f = FORMAT_PRESETS[formatId];
+  const cewe = f ? ceweProduct(f) : undefined;
+  if (cewe) return `${cewe.binding === 'hardcover' ? 'Hardcover' : 'Softcover'}, ${cewe.paper}`;
   if (f && f.vendor !== 'lulu') return 'Home print';
   return binding ? BINDING_NAMES[binding] : 'Hardcover';
 }
@@ -168,4 +176,10 @@ export function compactUrl(url: string | undefined): string {
 
 export function pluralize(n: number, one: string, many = `${one}s`): string {
   return `${formatNumber(n)} ${n === 1 ? one : many}`;
+}
+
+/** "spine 7 mm · CEWE", "spine 0.31 in · Lulu" or "spine 0.28 in · est.": where the spine width comes from. */
+export function spineLabel(format: BookFormat, g: CoverGeometry): string {
+  if (g.source === 'cewe') return `spine ${String(Math.round(g.spineIn * 254) / 10).replace('.', ',')} mm · CEWE`;
+  return `spine ${g.spineIn.toFixed(2)} in · ${g.source === 'lulu' ? 'Lulu' : 'est.'}`;
 }

@@ -1,9 +1,10 @@
-import type { Book, BookAsset, BookFormat, Preflight, PreflightItem, RenderData, RenderKind } from '@bookbinder/shared';
-import { LuluProduct } from '@bookbinder/shared';
-import { coverFrameIn, coverGeometry, coverSlotIn } from './cover.js';
+import type { Book, BookAsset, BookFormat, CoverGeometry, Preflight, PreflightItem, RenderData, RenderKind } from '@bookbinder/shared';
+import { LuluProduct, formatLength, hasCover } from '@bookbinder/shared';
+import { coverFrameIn, coverGeometry, coverPanel, coverSlotIn, coverWrapY } from './cover.js';
 import { effectiveSlots } from './design.js';
 import { effectivePpi } from './crop.js';
 import { pageSlots } from './design.js';
+import { pageStepRule, validPageCount } from './index.js';
 
 /** Effective ppi thresholds: below WARN the print looks soft, below ERROR visibly so. */
 export const PPI_WARN = 200;
@@ -40,7 +41,7 @@ const SAFETY_TOLERANCE_IN = 0.02;
 
 /**
  * Print readiness of a book, in a fixed order: page count, empty slots, resolution, captions in the
- * safety band, cover (Lulu formats), and whether a current print render exists. Pure: the route
+ * safety band, cover (formats that have one), and whether a current print render exists. Pure: the route
  * gathers assets and render rows. `ok` means no errors; warnings are the user's call.
  */
 export function preflightBook(input: PreflightInput): Preflight {
@@ -49,13 +50,13 @@ export function preflightBook(input: PreflightInput): Preflight {
   const pages = [...book.pages].sort((a, b) => a.index - b.index);
   const n = pages.length;
 
-  if (n < format.minPages || n > format.maxPages || n % format.pageMultiple !== 0) {
+  if (!validPageCount(n, format)) {
     const rule =
       n < format.minPages
         ? `at least ${format.minPages}`
         : n > format.maxPages
           ? `at most ${format.maxPages}`
-          : `a multiple of ${format.pageMultiple}`;
+          : pageStepRule(format);
     items.push({ level: 'error', code: 'page-count', message: `${n} pages; ${format.name} needs ${rule}.` });
   }
 
@@ -95,7 +96,7 @@ export function preflightBook(input: PreflightInput): Preflight {
   }
 
   const done = (kind: RenderKind) => renders.filter((r) => r.kind === kind && r.status === 'done').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''));
-  if (format.vendor === 'lulu' && book.cover) {
+  if (hasCover(format) && book.cover) {
     // Cover safety (M7): text and hand-placed photo boxes must sit inside one cover's safe area, clear of the spine and the wrap.
     const g = done('cover')[0]?.data?.cover?.geometry ?? coverGeometry(format, book.luluProduct ?? LuluProduct.parse({}), n);
     for (const { spec, content, adHoc } of effectiveSlots(book.cover.templateId, book.cover.slots)) {
@@ -125,11 +126,11 @@ export function preflightBook(input: PreflightInput): Preflight {
       const r = adHoc || content?.frame ? coverFrameIn(spec, format, g) : coverSlotIn(spec, format, g);
       if (!insideCoverSafety(r, format, g)) {
         const what = isPhoto ? 'A photo box' : spec.id === 'title' ? 'The title' : spec.id === 'subtitle' ? 'The subtitle' : spec.id === 'back-blurb' ? 'The back-cover text' : 'A text box';
-        items.push({ level: 'warn', code: 'cover-safety', message: `${what} on the cover reaches the ${format.safetyIn} in safety band, the spine or the wrap and may be trimmed or folded.`, slotId: spec.id });
+        items.push({ level: 'warn', code: 'cover-safety', message: `${what} on the cover reaches the ${formatLength(format, format.safetyIn)} safety band, the spine or the wrap and may be trimmed or folded.`, slotId: spec.id });
       }
     }
   }
-  if (format.vendor === 'lulu') {
+  if (hasCover(format)) {
     if (!book.cover) {
       items.push({ level: 'error', code: 'cover-missing', message: 'The book has no cover yet. Lay the book out again or set one on the book page.' });
     } else {
@@ -158,14 +159,16 @@ export function preflightBook(input: PreflightInput): Preflight {
 }
 
 /** Whether a box (inches on the cover sheet) lies inside the back or the front cover's safe area. */
-function insideCoverSafety(r: { x: number; y: number; w: number; h: number }, format: BookFormat, g: { wrapIn: number; spineIn: number; frontLeftIn: number }): boolean {
+function insideCoverSafety(r: { x: number; y: number; w: number; h: number }, format: BookFormat, g: CoverGeometry): boolean {
   const t = SAFETY_TOLERANCE_IN;
   const outer = format.safetyIn;
   const inner = Math.max(format.safetyIn, format.gutterSafetyIn);
-  const top = g.wrapIn + outer - t;
-  const bottom = g.wrapIn + format.trimHeightIn - outer + t;
-  const back = { x0: g.wrapIn + outer - t, x1: g.wrapIn + format.trimWidthIn - inner + t };
-  const front = { x0: g.frontLeftIn + inner - t, x1: g.frontLeftIn + format.trimWidthIn - outer + t };
+  const panel = coverPanel(format, g);
+  const wrapY = coverWrapY(g);
+  const top = wrapY + outer - t;
+  const bottom = wrapY + panel.h - outer + t;
+  const back = { x0: g.wrapIn + outer - t, x1: g.wrapIn + panel.w - inner + t };
+  const front = { x0: g.frontLeftIn + inner - t, x1: g.frontLeftIn + panel.w - outer + t };
   const x0 = r.x;
   const x1 = r.x + r.w;
   const y0 = r.y;

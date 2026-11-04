@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FORMAT_PRESETS, type Book, type BookAsset, type BookCover, type SlotContent } from '@bookbinder/shared';
+import { FORMAT_PRESETS, formatLength, hasCover, type Book, type BookAsset, type BookCover, type SlotContent } from '@bookbinder/shared';
 import { coverGeometry, placedAssetIds } from '@bookbinder/layout';
 import { CoverView, bookMetaFor, coverText } from '@bookbinder/pages';
 import { Button, Field, LinkButton, Note, TextInput } from './ui.tsx';
 import { useRenders, useSaveBook } from '../lib/queries.ts';
 import { errorMessage, thumbnailUrl } from '../lib/api.ts';
 import { omitKeys } from '../lib/designer.ts';
-import { themeFor } from '../lib/format.ts';
+import { spineLabel, themeFor } from '../lib/format.ts';
 import { editorImageSrc } from '../pages/Editor.tsx';
 
 const TEXT_SLOTS = ['title', 'subtitle'] as const;
@@ -40,11 +40,11 @@ export function CoverCard({ book, assets }: { book: Book; assets: BookAsset[] })
   const placed = useMemo(() => placedAssetIds(book.pages), [book.pages]);
   const meta = useMemo(() => bookMetaFor(book, assets.filter((a) => placed.includes(a.id)), placed.length), [book, assets, placed]);
 
-  if (!format || format.vendor !== 'lulu') {
+  if (!format || !hasCover(format)) {
     return (
       <div className="stack">
         <div className="label">Cover</div>
-        <div className="muted small">Home-print formats have no cover: print the interior PDF and bind it yourself. Choose a Lulu format for a hardcover with a printed wrap.</div>
+        <div className="muted small">Home-print formats have no cover: print the interior PDF and bind it yourself. Choose a CEWE or Lulu format for a printed cover.</div>
       </div>
     );
   }
@@ -78,7 +78,7 @@ export function CoverCard({ book, assets }: { book: Book; assets: BookAsset[] })
       <div className="row row--between">
         <div className="label">Cover</div>
         <span className="muted small mono" title={luluGeometry ? 'Sheet size from Lulu /cover-dimensions/ for this product and page count' : 'Estimated from the paper caliper and page count; connect Lulu in Settings and render the cover for exact dimensions'}>
-          spine {geometry.spineIn.toFixed(2)} in · {luluGeometry ? 'Lulu' : 'est.'}
+          {spineLabel(format, geometry)}
         </span>
       </div>
       {cover ? (
@@ -131,7 +131,7 @@ export function CoverCard({ book, assets }: { book: Book; assets: BookAsset[] })
               )}
             </Field>
           ))}
-          <Field label="Spine" hint={geometry.spineIn < 0.25 ? 'Hidden: the spine is under 0.25 in.' : undefined}>
+          <Field label="Spine" hint={geometry.spineIn < 0.25 ? `Hidden: the spine is under ${formatLength(format, 0.25)}.` : undefined}>
             {({ id }) => <TextInput id={id} value={cover.spineText ?? ''} placeholder={book.title} onChange={(e) => update({ ...cover, ...(e.target.value ? { spineText: e.target.value } : { spineText: undefined }) })} />}
           </Field>
           <Field label="Back cover">

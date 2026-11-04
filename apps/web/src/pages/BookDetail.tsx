@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { FORMAT_PRESETS, formatIsoRange, targetPhotosFor, type Book, type BookAsset, type SelectionSource } from '@bookbinder/shared';
+import { FORMAT_PRESETS, formatIsoRange, hasCover, targetPhotosFor, type Book, type BookAsset, type SelectionSource } from '@bookbinder/shared';
 import { dateRangeLabel, PageView, bookMetaFor, toSpreads } from '@bookbinder/pages';
 import { PageHeader } from '../components/Shell.tsx';
 import { Button, Chip, LinkButton, Note, Skeleton } from '../components/ui.tsx';
@@ -11,6 +11,7 @@ import { CoverCard } from '../components/CoverCard.tsx';
 import { LookCard } from '../components/LookCard.tsx';
 import { AiCard } from '../components/AiCard.tsx';
 import { OrderSummaryCard } from '../components/OrderCard.tsx';
+import { CeweCard } from '../components/CeweCard.tsx';
 import { BookCover } from './Dashboard.tsx';
 import { isActiveRun, useBook, useBookAssets, useDeleteBook, useInvalidateOnRenderSettle, useLayoutBook, useRenders, useSelection, useSettings } from '../lib/queries.ts';
 import { STATUS_LABELS, STATUS_TONES, bindingName, bookPageCount, formatDateTime, formatNumber, formatTrim, pluralize, themeFor } from '../lib/format.ts';
@@ -124,6 +125,7 @@ export function BookDetailPage() {
   const format = FORMAT_PRESETS[b.formatId];
   const hasPages = b.pages.length > 0;
   const luluFormat = format?.vendor === 'lulu';
+  const coverFormat = format ? hasCover(format) : false;
   const immichReady = Boolean(settings.data?.immich.url && settings.data.immich.apiKeySet);
   const photoList = assets.data ?? [];
   const placedCount = new Set(b.pages.flatMap((p) => p.slots.map((s) => s.assetId).filter(Boolean))).size;
@@ -258,7 +260,7 @@ export function BookDetailPage() {
                   <RenderButtons
                     bookId={b.id}
                     size="sm"
-                    kinds={luluFormat ? ['proof', 'print', 'cover', 'preview'] : ['proof', 'print', 'preview']}
+                    kinds={coverFormat ? ['proof', 'print', 'cover', 'preview'] : ['proof', 'print', 'preview']}
                     disabled={!hasPages || !immichReady}
                     disabledReason={!hasPages ? 'Lay out the book first' : !immichReady ? 'Connect Immich first' : undefined}
                   />
@@ -272,6 +274,8 @@ export function BookDetailPage() {
             <AiCard book={b} disabled={!hasPages} />
 
             <ShareCard book={b} disabled={!hasPages} />
+
+            {format?.vendor === 'cewe' ? <CeweCard book={b} disabled={!hasPages} /> : null}
 
             {luluFormat ? <OrderSummaryCard book={b} disabled={!hasPages} /> : null}
 
@@ -295,9 +299,13 @@ export function BookDetailPage() {
                 <dt>Binding</dt>
                 <dd>
                   {bindingName(b.luluProduct.binding, b.formatId)}{' '}
-                  <span className="muted mono small">
-                    {b.luluProduct.binding} · {b.luluProduct.paper} · {b.luluProduct.finish} · {b.luluProduct.quality}
-                  </span>
+                  {luluFormat ? (
+                    <span className="muted mono small">
+                      {b.luluProduct.binding} · {b.luluProduct.paper} · {b.luluProduct.finish} · {b.luluProduct.quality}
+                    </span>
+                  ) : format?.ceweProductId ? (
+                    <span className="muted mono small">{format.ceweProductId}</span>
+                  ) : null}
                 </dd>
                 <dt>Theme</dt>
                 <dd>{theme.name}</dd>
@@ -378,7 +386,7 @@ export function BookDetailPage() {
           </div>
 
           <aside className="stack">
-            {hasPages && luluFormat ? (
+            {hasPages && coverFormat ? (
               <CoverCard book={b} assets={photoList} />
             ) : (
               <>

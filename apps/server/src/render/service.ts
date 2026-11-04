@@ -1,4 +1,4 @@
-import { FORMAT_PRESETS, RenderData, luluPodPackageId, resolveTheme, type Book, type BookCover, type BookFormat, type CoverGeometry, type RenderJob, type RenderKind } from '@bookbinder/shared';
+import { FORMAT_PRESETS, RenderData, hasCover, luluPodPackageId, resolveTheme, type Book, type BookCover, type BookFormat, type CoverGeometry, type RenderJob, type RenderKind } from '@bookbinder/shared';
 import { coverGeometry, type CoverOverride } from '@bookbinder/layout';
 import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
@@ -16,9 +16,9 @@ import { PREVIEW_COVER_FILE, previewPageFile, type ChromiumRenderer } from './re
 /** Render kinds that produce one PDF file (the rest write a directory of PNGs). */
 export const PDF_KINDS: ReadonlySet<RenderKind> = new Set(['proof', 'print', 'cover']);
 
-/** Whether a book's format gets a cover (Lulu formats only; home prints have none). */
+/** Whether a book's format gets a cover (Lulu and CEWE; home prints have none). */
 export function formatHasCover(format: BookFormat): boolean {
-  return format.vendor === 'lulu';
+  return hasCover(format);
 }
 
 export interface RenderServiceDeps {
@@ -195,6 +195,8 @@ export class RenderService {
    * warning when Lulu is not connected or the call fails.
    */
   private async coverOverride(book: Book, format: BookFormat, warnings: string[]): Promise<CoverOverride | undefined> {
+    // CEWE's spine comes from its own table, exact for every page count; nothing to ask.
+    if (format.vendor === 'cewe') return undefined;
     if (!formatHasCover(format) || !format.luluTrim || !this.deps.coverDimensions) {
       warnings.push(SPINE_ESTIMATED_WARNING);
       return undefined;

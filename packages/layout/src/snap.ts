@@ -1,4 +1,5 @@
 import type { BookFormat, CoverGeometry } from '@bookbinder/shared';
+import { coverPanel, coverWrapY } from './cover.js';
 
 /**
  * Snapping and placement constraints for the designer (M6). Everything is in one linear unit
@@ -62,12 +63,11 @@ export function pageSnapLines(format: BookFormat, side: 'left' | 'right'): SnapL
  * safety band and centre, the sheet edges and the two spine edges.
  */
 export function coverSnapLines(format: BookFormat, g: CoverGeometry): SnapLine[] {
-  const w = format.trimWidthIn;
-  const h = format.trimHeightIn;
+  const { w, h } = coverPanel(format, g);
   const s = format.safetyIn;
   const backLeft = g.wrapIn;
   const frontLeft = g.frontLeftIn;
-  const top = g.wrapIn;
+  const top = coverWrapY(g);
   const out: SnapLine[] = [...lines('x', 'bleed', 0, g.widthIn), ...lines('y', 'bleed', 0, g.heightIn)];
   for (const left of [backLeft, frontLeft]) {
     out.push(...lines('x', 'trim', left, left + w), ...lines('x', 'safety', left + s, left + w - s), ...lines('x', 'centre', left + w / 2));

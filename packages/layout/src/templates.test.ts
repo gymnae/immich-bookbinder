@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMAT_PRESETS } from '@bookbinder/shared';
-import { TEMPLATES, getTemplate, normalizePageCount, pageTemplatesForCount, slotToPx } from './index.js';
+import { TEMPLATES, getTemplate, normalizePageCount, pageStepRule, pageTemplatesForCount, slotToPx, validPageCount } from './index.js';
 
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a): boolean =>
   a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
@@ -83,5 +83,19 @@ describe('geometry helpers', () => {
     expect(normalizePageCount(48, fmt)).toBe(48);
     expect(normalizePageCount(5000, fmt)).toBe(800);
     expect(normalizePageCount(3, FORMAT_PRESETS['home-letter']!)).toBe(3);
+  });
+
+  it('normalizes page counts to CEWE rules: 26, then steps of 4, at most the product maximum', () => {
+    const cewe = FORMAT_PRESETS['cewe-alb16']!; // Quadratisch Softcover, up to 98 pages
+    expect(normalizePageCount(10, cewe)).toBe(26);
+    expect(normalizePageCount(27, cewe)).toBe(30);
+    expect(normalizePageCount(30, cewe)).toBe(30);
+    expect(normalizePageCount(48, cewe)).toBe(50);
+    expect(normalizePageCount(500, cewe)).toBe(98);
+    expect(validPageCount(30, cewe)).toBe(true);
+    expect(validPageCount(28, cewe)).toBe(false);
+    expect(validPageCount(102, cewe)).toBe(false);
+    expect(pageStepRule(cewe)).toBe('one of 26, 30, 34, …');
+    expect(pageStepRule(fmt)).toBe('a multiple of 2');
   });
 });

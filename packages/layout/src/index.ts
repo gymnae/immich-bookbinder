@@ -44,10 +44,21 @@ export function pagePx(format: BookFormat, ppi = PX_PER_IN): { w: number; h: num
   };
 }
 
-/** Rounds a page count up to the format's rules (multiple, min, max). */
+/** Rounds a page count up to the format's rules: minPages, then steps of pageMultiple, at most maxPages. */
 export function normalizePageCount(requested: number, format: BookFormat): number {
   const m = format.pageMultiple;
-  let n = Math.max(format.minPages, Math.ceil(requested / m) * m);
-  n = Math.min(n, format.maxPages);
-  return n;
+  const n = format.minPages + Math.max(0, Math.ceil((requested - format.minPages) / m)) * m;
+  return Math.min(n, format.maxPages);
+}
+
+/** Whether a page count is one the format prints. */
+export function validPageCount(n: number, format: BookFormat): boolean {
+  return n >= format.minPages && n <= format.maxPages && (n - format.minPages) % format.pageMultiple === 0;
+}
+
+/** "a multiple of 2" or "26, 30, 34, …": the step rule in words. */
+export function pageStepRule(format: BookFormat): string {
+  const m = format.pageMultiple;
+  if (format.minPages % m === 0) return `a multiple of ${m}`;
+  return `one of ${format.minPages}, ${format.minPages + m}, ${format.minPages + 2 * m}, …`;
 }

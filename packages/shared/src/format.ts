@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CEWE_BLEED_MM, CEWE_FAMILIES, CEWE_MIN_PAGES, CEWE_PAGE_STEP, CEWE_PRODUCTS, CEWE_SAFETY_MM, type CeweProduct } from './cewe-data.js';
 
 /** Physical book format. All distances in inches; the renderer converts to px/pt. */
 export const BookFormat = z.object({
@@ -9,12 +10,25 @@ export const BookFormat = z.object({
   bleedIn: z.number().nonnegative().default(0.125),
   safetyIn: z.number().nonnegative().default(0.5),
   gutterSafetyIn: z.number().nonnegative().default(0.375),
+  /**
+   * Bleed on the spine edge too. Lulu wants every page at trim + bleed on all four sides; CEWE wants
+   * single pages with bleed only on the outer, top and bottom edges (none at the spine).
+   */
+  bleedInside: z.boolean().default(true),
   minPages: z.number().int().positive().default(24),
   maxPages: z.number().int().positive().default(800),
+  /** Page counts run minPages, minPages + pageMultiple, … (CEWE: 26, 30, 34, …). */
   pageMultiple: z.number().int().positive().default(2),
-  vendor: z.enum(['lulu', 'generic']).default('generic'),
+  vendor: z.enum(['lulu', 'cewe', 'generic']).default('generic'),
   /** Lulu trim code, e.g. 0850X0850. Only for vendor = lulu. */
   luluTrim: z.string().optional(),
+  /** CEWE article id (ALB…), see cewe-data.ts. Only for vendor = cewe. */
+  ceweProductId: z.string().optional(),
+  /**
+   * PDF the print shop accepts. 1.7 is what Chromium and pdf-lib write; 1.3 (CEWE) has no
+   * transparency and no object streams, so the renderer flattens pages that use transparency.
+   */
+  pdfVersion: z.enum(['1.7', '1.3']).default('1.7'),
 });
 export type BookFormat = z.infer<typeof BookFormat>;
 
@@ -92,7 +106,64 @@ export const FORMAT_PRESETS: Record<string, BookFormat> = {
   }),
 };
 
-export const DEFAULT_FORMAT_ID = 'lulu-square-8.5';
+const MM_PER_IN = 25.4;
+export const mmToIn = (mm: number): number => mm / MM_PER_IN;
+
+export function ceweProduct(format: Pick<BookFormat, 'vendor' | 'ceweProductId'>): CeweProduct | undefined {
+  return format.vendor === 'cewe' ? CEWE_PRODUCTS.find((p) => p.id === format.ceweProductId) : undefined;
+}
+
+/** One format per CEWE product (size × binding × paper), metric, from the CEWE generator's data. */
+function ceweFormat(p: CeweProduct): BookFormat {
+  const family = CEWE_FAMILIES[p.family];
+  const [w, h] = family.trimMm;
+  return BookFormat.parse({
+    id: `cewe-${p.id.toLowerCase()}`,
+    name: `CEWE ${family.name} ${p.binding === 'hardcover' ? 'Hardcover' : 'Softcover'}, ${p.paper}`,
+    trimWidthIn: mmToIn(w),
+    trimHeightIn: mmToIn(h),
+    bleedIn: mmToIn(CEWE_BLEED_MM),
+    safetyIn: mmToIn(CEWE_SAFETY_MM),
+    bleedInside: false,
+    minPages: CEWE_MIN_PAGES,
+    maxPages: p.maxPages,
+    pageMultiple: CEWE_PAGE_STEP,
+    vendor: 'cewe',
+    ceweProductId: p.id,
+    pdfVersion: '1.3',
+  });
+}
+
+for (const p of CEWE_PRODUCTS) {
+  const f = ceweFormat(p);
+  FORMAT_PRESETS[f.id] = f;
+}
+
+/** "Groß (20,5 × 27 cm)" style group label for format pickers. */
+export function formatGroup(format: BookFormat): string {
+  if (format.vendor === 'lulu') return 'Lulu';
+  const product = ceweProduct(format);
+  if (product) {
+    const [w, h] = CEWE_FAMILIES[product.family].trimMm;
+    const cm = (mm: number): string => String(mm / 10).replace('.', ',');
+    return `CEWE ${CEWE_FAMILIES[product.family].name} (${cm(w)} × ${cm(h)} cm)`;
+  }
+  return 'Home print';
+}
+
+/** A length for messages, in the format's own units: millimetres for CEWE, inches otherwise. */
+export function formatLength(format: Pick<BookFormat, 'vendor'>, inches: number): string {
+  if (format.vendor === 'cewe') return `${Math.round(inches * MM_PER_IN * 10) / 10} mm`;
+  return `${Math.round(inches * 1000) / 1000} in`;
+}
+
+/** Formats that print with a cover (and so get cover renders, cover preflight and a spine). */
+export function hasCover(format: Pick<BookFormat, 'vendor'>): boolean {
+  return format.vendor !== 'generic';
+}
+
+/** CEWE Quadratisch Hardcover on standard digital print: the closest to the old 8.5 in square default. */
+export const DEFAULT_FORMAT_ID = 'cewe-alb17';
 
 /** Lulu binding / paper / finish choices that form the dotted pod_package_id. */
 export const LuluBinding = z.enum(['CW', 'LW', 'PB', 'CO', 'SS']);

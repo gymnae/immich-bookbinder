@@ -31,6 +31,11 @@ describe('bookMeta', () => {
     const book = Book.parse({ ...base, formatId: 'home-letter' });
     expect(bookMetaFromBook(book)).toBe('48 pages · 8.5 × 11 in · Home print');
   });
+
+  it('labels CEWE formats in centimetres with their binding and paper', () => {
+    const book = Book.parse({ ...base, formatId: 'cewe-alb15' });
+    expect(bookMetaFromBook(book)).toBe('48 pages · 20,5 × 27 cm · Hardcover, Digitaldruck Standard');
+  });
 });
 
 describe('formatTrim', () => {

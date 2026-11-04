@@ -1,4 +1,5 @@
 import { FORMAT_PRESETS, UnlockShareInput, type Book, type RenderJob, type ViewerBook } from '@bookbinder/shared';
+import { coverPanel, coverWrapY } from '@bookbinder/layout';
 import { dateRangeLabel } from '@bookbinder/pages';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -181,7 +182,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       chapters: book.chapters.map((c) => ({ title: c.title, ...(c.subtitle ? { subtitle: c.subtitle } : {}), startsAtPage: c.startsAtPage })),
       pageCount: preview?.pageCount ?? 0,
       cover: Boolean(preview?.data?.hasCover),
-      ...(g ? { coverFront: { x: g.frontLeftIn / g.widthIn, y: g.wrapIn / g.heightIn, w: format.trimWidthIn / g.widthIn, h: format.trimHeightIn / g.heightIn } } : {}),
+      ...(g ? { coverFront: { x: g.frontLeftIn / g.widthIn, y: coverWrapY(g) / g.heightIn, w: coverPanel(format, g).w / g.widthIn, h: coverPanel(format, g).h / g.heightIn } } : {}),
       download: Boolean(pdf),
       format: { trimWidthIn: format.trimWidthIn, trimHeightIn: format.trimHeightIn, bleedIn: format.bleedIn },
       version: preview?.id ?? '',

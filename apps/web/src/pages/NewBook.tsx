@@ -5,7 +5,9 @@ import {
   DEFAULT_THEME_ID,
   FORMAT_PRESETS,
   THEMES,
+  formatGroup,
   formatIsoRange,
+  type BookFormat,
   type SavedPet,
 } from '@bookbinder/shared';
 import { PageHeader } from '../components/Shell.tsx';
@@ -25,7 +27,18 @@ import {
 import type { AlbumSummary, PersonSummary, SourceInput, TripSuggestion } from '../lib/queries.ts';
 import { useDebounced } from '../lib/hooks.ts';
 import { errorMessage, thumbnailUrl } from '../lib/api.ts';
-import { formatDateRange, formatNumber, formatTrim, pluralize } from '../lib/format.ts';
+import { bindingName, formatDateRange, formatNumber, formatTrim, pluralize } from '../lib/format.ts';
+
+/** Formats for the size picker, CEWE first (books are printed in Germany first), grouped by size. */
+const FORMAT_GROUPS: Array<[string, BookFormat[]]> = (() => {
+  const groups = new Map<string, BookFormat[]>();
+  const order = (f: BookFormat): number => (f.vendor === 'cewe' ? 0 : f.vendor === 'lulu' ? 1 : 2);
+  for (const f of [...Object.values(FORMAT_PRESETS)].sort((a, b) => order(a) - order(b))) {
+    const g = formatGroup(f);
+    groups.set(g, [...(groups.get(g) ?? []), f]);
+  }
+  return [...groups];
+})();
 
 type SourceKind = 'album' | 'trip' | 'people' | 'pet' | 'smart';
 
@@ -1097,10 +1110,15 @@ export function NewBookPage() {
                     onChange={(e) => setFormatId(e.target.value)}
                     aria-describedby={describedBy}
                   >
-                    {Object.values(FORMAT_PRESETS).map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name}
-                      </option>
+                    {FORMAT_GROUPS.map(([group, formats]) => (
+                      <optgroup key={group} label={group}>
+                        {formats.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {/* The group already names CEWE and the size; the option says binding and paper. */}
+                            {f.vendor === 'cewe' ? bindingName(undefined, f.id) : f.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </Select>
                 )}

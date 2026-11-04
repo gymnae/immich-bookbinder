@@ -4,7 +4,7 @@ import { memo } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import type { BookAsset, BookCover, BookFormat, CoverGeometry, SlotContent, SlotSpec, Theme } from '@bookbinder/shared';
 import { PX_PER_IN } from '@bookbinder/shared';
-import { MIN_SPINE_TEXT_IN, coverFrameIn, coverSlotIn, cropImageStyle, effectiveSlots, getTemplate } from '@bookbinder/layout';
+import { MIN_SPINE_TEXT_IN, coverFrameIn, coverPanel, coverSlotIn, coverWrapY, cropImageStyle, effectiveSlots, getTemplate } from '@bookbinder/layout';
 import { activateOnKey, frameTransform, photoFrameStyle, textBoxStyle, type BookMeta, type ImageSrc } from './PageView.js';
 
 export interface CoverViewProps {
@@ -51,12 +51,13 @@ export function coverText(cover: BookCover, slotId: string, meta: BookMeta): str
 
 /** Template x/y of a point on the cover sheet (inverse of the mapping in {@link coverSlotPx}); the spine maps to x = 0. */
 export function coverPxToUnits(px: number, py: number, format: BookFormat, g: CoverGeometry, ppi = PX_PER_IN): { x: number; y: number } {
-  const trimW = format.trimWidthIn * ppi;
-  const trimH = format.trimHeightIn * ppi;
+  const panel = coverPanel(format, g);
+  const trimW = panel.w * ppi;
+  const trimH = panel.h * ppi;
   const wrap = g.wrapIn * ppi;
   const spine = g.spineIn * ppi;
   const x = px < wrap + trimW ? (px - wrap) / trimW - 1 : px < wrap + trimW + spine ? 0 : (px - wrap - trimW - spine) / trimW;
-  return { x, y: (py - wrap) / trimH };
+  return { x, y: (py - coverWrapY(g) * ppi) / trimH };
 }
 
 /**
@@ -121,8 +122,10 @@ function CoverViewImpl({ cover, geometry: g, format, theme, assets, imageSrc, me
   const shadow = onPhoto ? '0 1px 3px rgba(0,0,0,0.45), 0 0 24px rgba(0,0,0,0.25)' : undefined;
   const frontLeft = Math.round(g.frontLeftIn * ppi);
   const wrap = Math.round(g.wrapIn * ppi);
-  const trimW = Math.round(format.trimWidthIn * ppi);
-  const trimH = Math.round(format.trimHeightIn * ppi);
+  const wrapY = Math.round(coverWrapY(g) * ppi);
+  const panel = coverPanel(format, g);
+  const trimW = Math.round(panel.w * ppi);
+  const trimH = Math.round(panel.h * ppi);
   const spineW = Math.round(g.spineIn * ppi);
 
   const outer: CSSProperties = {
@@ -263,8 +266,8 @@ function CoverViewImpl({ cover, geometry: g, format, theme, assets, imageSrc, me
         })}
         {guides ? (
           <>
-            <div style={{ position: 'absolute', left: wrap, top: wrap, width: trimW, height: trimH, outline: '1px solid rgba(220,60,60,0.7)', outlineOffset: -1, pointerEvents: 'none' }} />
-            <div style={{ position: 'absolute', left: frontLeft, top: wrap, width: trimW, height: trimH, outline: '1px solid rgba(220,60,60,0.7)', outlineOffset: -1, pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', left: wrap, top: wrapY, width: trimW, height: trimH, outline: '1px solid rgba(220,60,60,0.7)', outlineOffset: -1, pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', left: frontLeft, top: wrapY, width: trimW, height: trimH, outline: '1px solid rgba(220,60,60,0.7)', outlineOffset: -1, pointerEvents: 'none' }} />
             <div style={{ position: 'absolute', left: wrap + trimW, top: 0, width: spineW, height: sheetH, background: 'rgba(60,120,220,0.12)', pointerEvents: 'none' }} />
           </>
         ) : null}

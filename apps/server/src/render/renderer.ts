@@ -7,8 +7,10 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
 import { chromium, type Browser, type BrowserContext, type Page as BrowserPage } from 'playwright';
 import { RENDER_PPI, type ImageStore } from './images.js';
+import { asPdf13, dropPageGroup, interiorBoxes, pageTransparency, setPageBoxes } from './pdfcompat.js';
 
 /** Fake origin the print HTML references for photos; Playwright intercepts it and serves sharp output. */
 export const RENDER_ORIGIN = 'https://render.bookbinder.local';
@@ -243,6 +245,96 @@ export class ChromiumRenderer {
         input.onProgress?.(done, total);
       }
 
+      const out = format.pdfVersion === '1.3' ? await this.flattenForPdf13(input, merged, pages, fontFamilies, warnings) : merged;
+      if (format.vendor === 'cewe') this.setPrintShopBoxes(input, out);
+      return await this.finish(input, out, total, warnings);
+    } finally {
+      await context.close();
+    }
+  }
+
+  /**
+   * PDF 1.3 has no transparency. Pages whose content uses it (the cover's text scrim, soft
+   * shadows) are drawn again as one image at the render's ppi; a page that merely declares a
+   * transparency group loses the declaration. The result is a fresh document holding only what
+   * its pages reference, so no transparent object survives unreferenced in the file.
+   */
+  private async flattenForPdf13(input: RenderInput, merged: PDFDocument, pages: Book['pages'], fontFamilies: readonly string[], warnings: string[]): Promise<PDFDocument> {
+    const isCover = input.kind === 'cover';
+    const raster = new Set<number>();
+    merged.getPages().forEach((p, i) => {
+      const t = pageTransparency(merged, p);
+      if (t.content) raster.add(i);
+      else if (t.pageGroup) dropPageGroup(p);
+    });
+    const ppi = RENDER_PPI[input.kind];
+    const images = new Map<number, Uint8Array>();
+    if (raster.size > 0) {
+      const context = await this.openContext(input, warnings, ppi / PX_PER_IN);
+      try {
+        for (const i of raster) {
+          const html = isCover ? this.documentFor(input, [], 0, true) : this.documentFor(input, [pages[i]!], i, false);
+          const page = await this.loadDocument(context, html, fontFamilies, warnings);
+          try {
+            const png = await page.locator('.bb-sheet').first().screenshot({ type: 'png', animations: 'disabled' });
+            images.set(i, await sharp(png).flatten({ background: '#ffffff' }).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer());
+          } finally {
+            await page.close();
+          }
+        }
+      } finally {
+        await context.close();
+      }
+      // The cover always has its text scrim, so a flattened cover is the normal case and not worth a
+      // warning; an inner page drawn as an image (text included) is unusual, so say which.
+      const inner = [...raster].filter(() => !isCover).map((i) => i + 1);
+      if (inner.length > 0) warnings.push(`${inner.length === 1 ? `Page ${inner[0]} uses` : `Pages ${inner.join(', ')} use`} transparency, which PDF 1.3 cannot hold; drawn as one ${ppi} ppi image instead (text included).`);
+    }
+    const out = await PDFDocument.create();
+    const keep = merged.getPageIndices().filter((i) => !raster.has(i));
+    const copied = await out.copyPages(merged, keep);
+    let next = 0;
+    for (const i of merged.getPageIndices()) {
+      const jpg = images.get(i);
+      if (!jpg) {
+        out.addPage(copied[next++]!);
+        continue;
+      }
+      const { width, height } = merged.getPage(i).getSize();
+      const page = out.addPage([width, height]);
+      page.drawImage(await out.embedJpg(jpg), { x: 0, y: 0, width, height });
+    }
+    return out;
+  }
+
+  /**
+   * TrimBox and BleedBox on every page, as InDesign writes them, and for interiors without bleed at
+   * the spine (CEWE) the spine-side strip cut off the MediaBox. Cover: the trim is the sheet minus
+   * the wrap on every side.
+   */
+  private setPrintShopBoxes(input: RenderInput, doc: PDFDocument): void {
+    const { format } = input;
+    if (input.kind === 'cover' && input.cover) {
+      const g = input.cover.geometry;
+      const wx = g.wrapIn * PT_PER_IN;
+      const wy = (g.wrapYIn ?? g.wrapIn) * PT_PER_IN;
+      const w = g.widthIn * PT_PER_IN;
+      const h = g.heightIn * PT_PER_IN;
+      for (const page of doc.getPages()) setPageBoxes(page, { x: 0, y: 0, width: w, height: h }, { x: wx, y: wy, width: w - 2 * wx, height: h - 2 * wy });
+      return;
+    }
+    const b = format.bleedIn * PT_PER_IN;
+    doc.getPages().forEach((page, i) => {
+      const { media, trim } = interiorBoxes(i, format.trimWidthIn * PT_PER_IN, format.trimHeightIn * PT_PER_IN, b, format.bleedInside);
+      setPageBoxes(page, media, trim);
+    });
+  }
+
+  /** Metadata, the page count and size checks, and the bytes. */
+  private async finish(input: RenderInput, merged: PDFDocument, total: number, warnings: string[]): Promise<RenderOutput> {
+    const { book, format } = input;
+    const isCover = input.kind === 'cover';
+    {
       merged.setTitle(isCover ? `${book.title} (cover)` : book.title);
       merged.setProducer('immich-bookbinder');
       merged.setCreator('immich-bookbinder');
@@ -252,7 +344,7 @@ export class ChromiumRenderer {
 
       const pageCount = merged.getPageCount();
       if (pageCount !== total) warnings.push(`PDF has ${pageCount} pages but expected ${total}.`);
-      const expectW = isCover && input.cover ? input.cover.geometry.widthIn * PT_PER_IN : (format.trimWidthIn + 2 * format.bleedIn) * PT_PER_IN;
+      const expectW = isCover && input.cover ? input.cover.geometry.widthIn * PT_PER_IN : (format.trimWidthIn + (format.bleedInside ? 2 : 1) * format.bleedIn) * PT_PER_IN;
       const expectH = isCover && input.cover ? input.cover.geometry.heightIn * PT_PER_IN : (format.trimHeightIn + 2 * format.bleedIn) * PT_PER_IN;
       const first = merged.getPage(0);
       if (first) {
@@ -261,10 +353,10 @@ export class ChromiumRenderer {
           warnings.push(`Page size is ${width.toFixed(1)} × ${height.toFixed(1)} pt, expected ${expectW.toFixed(1)} × ${expectH.toFixed(1)} pt.`);
         }
       }
-      const pdf = await merged.save({ useObjectStreams: true });
+      // Object streams are PDF 1.5; a PDF 1.3 file keeps a classic cross-reference table.
+      const saved = await merged.save({ useObjectStreams: format.pdfVersion !== '1.3' });
+      const pdf = format.pdfVersion === '1.3' ? asPdf13(saved) : saved;
       return { pdf, pageCount, warnings };
-    } finally {
-      await context.close();
     }
   }
 
