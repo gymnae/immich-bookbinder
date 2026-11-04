@@ -48,7 +48,8 @@ export function buildSelection(inputs: readonly SelectionInput[], opts: Selectio
       { isFavorite: input.asset.isFavorite, rating: input.asset.rating },
     );
     const blurry = input.metrics ? isBlurry(input.metrics.laplacianVar, medianVar) : false;
-    return { input, scores, blurry };
+    const uncaptioned = rules.captionedOnly && !input.asset.description?.trim();
+    return { input, scores, blurry, uncaptioned };
   });
   const byId = new Map(scored.map((s) => [s.input.asset.id, s]));
 
@@ -82,7 +83,7 @@ export function buildSelection(inputs: readonly SelectionInput[], opts: Selectio
       chapter: chapter ? { id: chapter.id, title: chapter.title } : undefined,
       isFavorite: s.input.asset.isFavorite,
       personIds: s.input.asset.people.map((p) => p.id),
-      eligible: (c?.rank ?? 0) === 0 && !(rules.skipBlurry && s.blurry),
+      eligible: (c?.rank ?? 0) === 0 && !(rules.skipBlurry && s.blurry) && !s.uncaptioned,
     };
   });
   const picked = pickPhotos(items, {
@@ -101,7 +102,7 @@ export function buildSelection(inputs: readonly SelectionInput[], opts: Selectio
     const decision = picked.decisions.get(id);
     const userIn = forcedIn.has(id);
     const userOut = forcedOut.has(id);
-    const eligible = (c?.rank ?? 0) === 0 && !(rules.skipBlurry && s.blurry);
+    const eligible = (c?.rank ?? 0) === 0 && !(rules.skipBlurry && s.blurry) && !s.uncaptioned;
     const autoIn = userIn || userOut ? eligible && s.scores.composite >= picked.cut : (decision?.picked ?? false);
 
     const reasons: Reason[] = [];
@@ -113,6 +114,7 @@ export function buildSelection(inputs: readonly SelectionInput[], opts: Selectio
     } else if (c && decision?.picked) {
       reasons.push({ kind: 'best-of-burst', text: `Best of ${c.size} taken within moments of each other.` });
     }
+    if (s.uncaptioned) reasons.push({ kind: 'no-caption', text: 'No caption in Immich; only captioned photos are picked.' });
     if (s.blurry) reasons.push({ kind: 'blurry', text: `Blurry (sharpness ${fmt(s.scores.sharpness)}${rules.skipBlurry ? '); skipped' : ''}.` });
     if (decision && !userIn && !userOut) for (const r of decision.reasons) if (!reasons.some((x) => x.kind === r.kind)) reasons.push(r);
 
