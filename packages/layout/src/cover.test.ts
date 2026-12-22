@@ -5,28 +5,36 @@ import { ceweCoverGeometry, ceweSpineMm, coverFrameIn, coverGeometry, coverSlotI
 const square = FORMAT_PRESETS['lulu-square-8.5']!;
 
 describe('coverGeometry', () => {
-  it('estimates a casewrap spine from the caliper plus board, with a 0.75 in wrap', () => {
+  it("takes a casewrap spine from Lulu's table, with a 0.75 in wrap", () => {
     const g = coverGeometry(square, LuluProduct.parse({}), 48);
     expect(g.source).toBe('estimate');
-    expect(g.spineIn).toBeCloseTo(48 * 0.002252 + 0.25, 4);
+    expect(g.spineIn).toBe(0.25); // 24-84 pages
     expect(g.wrapIn).toBe(0.75);
     expect(g.widthIn).toBeCloseTo(1.5 + 17 + g.spineIn, 4);
     expect(g.heightIn).toBeCloseTo(10, 4);
     expect(g.frontLeftIn).toBeCloseTo(0.75 + 8.5 + g.spineIn, 4);
   });
 
-  it('gives a perfect-bound book no board and only the bleed around the trim', () => {
+  it("gives a perfect-bound book Lulu's pages / 444 + 0.06 in spine and only the bleed around the trim", () => {
     const g = coverGeometry(square, LuluProduct.parse({ binding: 'PB', paper: '060UW444' }), 111);
-    expect(g.spineIn).toBeCloseTo(0.25, 4);
+    expect(g.spineIn).toBeCloseTo(0.25 + 0.06, 4);
     expect(g.wrapIn).toBe(0.125);
-    expect(g.widthIn).toBeCloseTo(0.25 + 17 + 0.25, 4);
+    expect(g.widthIn).toBeCloseTo(0.25 + 17 + 0.31, 4);
     expect(g.heightIn).toBeCloseTo(8.75, 4);
   });
 
-  it('grows the spine with the page count', () => {
-    const a = coverGeometry(square, LuluProduct.parse({}), 24);
-    const b = coverGeometry(square, LuluProduct.parse({}), 240);
-    expect(b.spineIn - a.spineIn).toBeCloseTo(216 * 0.002252, 3);
+  it("steps a hardcover spine by Lulu's page-count ranges, a shared end point taking the thinner step", () => {
+    const spine = (pages: number) => coverGeometry(square, LuluProduct.parse({}), pages).spineIn;
+    expect(spine(24)).toBe(0.25);
+    expect(spine(84)).toBe(0.25);
+    expect(spine(88)).toBe(0.5);
+    expect(spine(140)).toBe(0.5);
+    expect(spine(144)).toBe(0.625);
+    expect(spine(240)).toBe(0.8125);
+    expect(spine(800)).toBe(2.0625);
+    expect(spine(804)).toBe(2.125);
+    // Linen wrap uses the same table.
+    expect(coverGeometry(square, LuluProduct.parse({ binding: 'LW' }), 240).spineIn).toBe(0.8125);
   });
 
   it('takes Lulu dimensions as given and derives the wrap from them', () => {
@@ -48,11 +56,16 @@ describe('coverGeometry', () => {
     expect(g.frontLeftIn).toBeCloseTo(0.125 + 6 + g.spineIn, 3);
   });
 
-  it('uses the same 1/444 in caliper for every paper', () => {
-    const coated = coverGeometry(square, LuluProduct.parse({ paper: '080CW444' }), 200);
-    const uncoated = coverGeometry(square, LuluProduct.parse({ paper: '060UW444' }), 200);
+  it('gives saddle-stitched and coil-bound books no spine', () => {
+    expect(coverGeometry(square, LuluProduct.parse({ binding: 'SS' }), 48).spineIn).toBe(0);
+    expect(coverGeometry(square, LuluProduct.parse({ binding: 'CO' }), 48).spineIn).toBe(0);
+  });
+
+  it('uses the same 1/444 in caliper for every paper on a soft cover', () => {
+    const coated = coverGeometry(square, LuluProduct.parse({ binding: 'PB', paper: '080CW444' }), 200);
+    const uncoated = coverGeometry(square, LuluProduct.parse({ binding: 'PB', paper: '060UW444' }), 200);
     expect(uncoated.spineIn).toBe(coated.spineIn);
-    expect(coated.spineIn).toBeCloseTo(200 / 444 + 0.25, 4);
+    expect(coated.spineIn).toBeCloseTo(200 / 444 + 0.06, 4);
   });
 });
 

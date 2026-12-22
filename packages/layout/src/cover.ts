@@ -14,8 +14,23 @@ export const PAPER_CALIPER_IN: Record<LuluPaper, number> = {
 /** Bindings whose cover wraps around board (hardcovers); the rest are soft covers. */
 const HARDCOVER: ReadonlySet<LuluBinding> = new Set(['CW', 'LW']);
 
-/** ESTIMATE, verified against Lulu /cover-dimensions/ in M5: board and hinge allowance added to a hardcover spine. */
-export const HARDCOVER_BOARD_IN = 0.25;
+/**
+ * Lulu's hardcover spine table (casewrap and linen alike): the spine snaps to sixteenths of an inch
+ * by page-count range and does not follow the paper caliper. From "How is spine width calculated?",
+ * help.api.lulu.com/en/support/solutions/articles/64000254616 (modified 2024-05-17, read 2026-12-22).
+ * Lulu's ranges share their end points (24-84, 84-140); a shared count takes the thinner step.
+ * Last pair: Lulu lists 800 pages twice (2.0625 and 2.125 in); 2.125 covers anything past 800.
+ */
+export const LULU_HARDCOVER_SPINE_IN: ReadonlyArray<readonly [maxPages: number, spineIn: number]> = [
+  [84, 0.25], [140, 0.5], [168, 0.625], [194, 0.6875], [222, 0.75], [250, 0.8125], [278, 0.875],
+  [306, 0.9375], [334, 1], [360, 1.0625], [388, 1.125], [416, 1.1875], [444, 1.25], [472, 1.3125],
+  [500, 1.375], [528, 1.4375], [556, 1.5], [582, 1.5625], [610, 1.625], [638, 1.6875], [666, 1.75],
+  [694, 1.8125], [722, 1.875], [750, 1.9375], [778, 2], [800, 2.0625], [Infinity, 2.125],
+];
+/** Saddle stitch and coil: no spine at all (Lulu's spine-width article). */
+const NO_SPINE: ReadonlySet<LuluBinding> = new Set(['SS', 'CO']);
+/** Lulu's flat cover allowance on a perfect-bound spine: `pages / 444 + 0.06 in` (same article). */
+export const SOFTCOVER_SPINE_ALLOWANCE_IN = 0.06;
 /** ESTIMATE, verified against Lulu /cover-dimensions/ in M5: paper folded around the boards of a hardcover. */
 export const HARDCOVER_WRAP_IN = 0.75;
 
@@ -35,8 +50,9 @@ export interface CoverOverride {
 
 /**
  * Size of the one-page cover PDF: back cover, spine and front cover side by side, plus the wrap
- * (hardcover) or bleed (softcover) on every outer edge. Without `override` the spine is an
- * ESTIMATE from the paper caliper and page count; with one (Lulu's /cover-dimensions/ answer, M5)
+ * (hardcover) or bleed (softcover) on every outer edge. Without `override` the spine comes from
+ * Lulu's published rules (the hardcover table, caliper plus allowance for soft covers) and the wrap
+ * is an ESTIMATE; with one (Lulu's /cover-dimensions/ answer, M5)
  * the sheet is exactly what Lulu expects.
  */
 export function coverGeometry(format: BookFormat, product: LuluProduct, pageCount: number, override?: CoverOverride): CoverGeometry {
@@ -56,7 +72,12 @@ export function coverGeometry(format: BookFormat, product: LuluProduct, pageCoun
     };
   }
   const hard = HARDCOVER.has(product.binding);
-  const spineIn = round4(Math.max(0, pageCount) * PAPER_CALIPER_IN[product.paper] + (hard ? HARDCOVER_BOARD_IN : 0));
+  const pages = Math.max(0, pageCount);
+  const spineIn = hard
+    ? LULU_HARDCOVER_SPINE_IN.find(([max]) => pages <= max)![1]
+    : NO_SPINE.has(product.binding)
+      ? 0
+      : round4(pages * PAPER_CALIPER_IN[product.paper] + SOFTCOVER_SPINE_ALLOWANCE_IN);
   const wrapIn = hard ? HARDCOVER_WRAP_IN : format.bleedIn;
   return {
     widthIn: round4(2 * wrapIn + 2 * trimW + spineIn),

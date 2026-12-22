@@ -23,12 +23,12 @@
     "generate:lulu": "openapi-typescript specs/lulu-openapi.yml -o apps/server/src/lulu/generated/lulu.d.ts"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
-    "eslint": "^10.14.0",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
     "openapi-typescript": "^7.13.0",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.3",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.72.1",
-    "vitest": "^5.1.0"
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
   }
 }

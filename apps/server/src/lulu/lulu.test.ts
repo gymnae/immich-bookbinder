@@ -263,6 +263,12 @@ describe('Lulu ordering', () => {
     const bad = await t.app.inject({ method: 'POST', url: `/api/books/${bookId}/orders`, headers: { cookie }, payload: { shippingAddress: { ...ADDRESS, phone_number: '12' } } });
     expect(bad.statusCode).toBe(400);
     expect(bad.json().message).toMatch(/phone_number/);
+    // Lulu's own limits (35 for the name, 30 for street and city) are checked before Lulu sees them.
+    const long = await t.app.inject({ method: 'POST', url: `/api/books/${bookId}/orders`, headers: { cookie }, payload: { shippingAddress: { ...ADDRESS, street1: 'x'.repeat(31) } } });
+    expect(long.statusCode).toBe(400);
+    expect(long.json().message).toMatch(/street1/);
+    const longName = await t.app.inject({ method: 'POST', url: `/api/books/${bookId}/orders`, headers: { cookie }, payload: { shippingAddress: { ...ADDRESS, name: 'n'.repeat(36) } } });
+    expect(longName.statusCode).toBe(400);
   });
 
   it('validates the files through the public exports and quotes the price', async () => {

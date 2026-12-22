@@ -65,7 +65,7 @@ describe('auth flow', () => {
     expect(ok.json()).toEqual({
       immich: { apiKeySet: false },
       lulu: { sandbox: true, clientKeySet: false, sandboxKeySet: false, productionKeySet: false },
-      ai: { enabled: false, apiKeySet: false, model: 'claude-opus-5' },
+      ai: { enabled: false, apiKeySet: false, model: 'claude-opus-5-6' },
       pets: [],
       notifications: { configured: false, tokenSet: false, events: { renderDone: true, orderStatus: true, selectionFailed: true } },
     });

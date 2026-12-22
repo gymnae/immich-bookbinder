@@ -144,7 +144,7 @@ export async function testImmichConnection(
 
   try {
     const me = await client.getMyUser();
-    status.user = { id: me.id, name: me.name, email: me.email };
+    status.user = { id: me.id, name: me.name ?? me.email, email: me.email };
   } catch (err) {
     status.error =
       err instanceof ImmichApiError && err.status === 401

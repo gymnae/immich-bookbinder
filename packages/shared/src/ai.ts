@@ -6,7 +6,7 @@ import { Id } from './book.js';
  * and stores their own API key; only Immich thumbnails ever leave the server (docs/ai.md).
  */
 
-/** Models the Settings page offers, with Anthropic's list prices (USD per million tokens, 2026-06). */
+/** Models the Settings page offers, with Anthropic's list prices (USD per million tokens, 2026-12). */
 export interface AiModel {
   id: string;
   name: string;
@@ -15,6 +15,17 @@ export interface AiModel {
 }
 
 export const AI_MODELS: readonly AiModel[] = [
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', inputPerMTok: 4, outputPerMTok: 20 },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', inputPerMTok: 2, outputPerMTok: 10 },
+  // Haiku 5.5's price for prompts up to 100k tokens; a job's thumbnails stay far below that.
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', inputPerMTok: 0.1, outputPerMTok: 0.5 },
+];
+
+/**
+ * Models earlier versions offered. Still served by Anthropic, so a setting that names one keeps
+ * working; listed here for the cost estimate and so Settings can show the saved choice.
+ */
+export const LEGACY_AI_MODELS: readonly AiModel[] = [
   { id: 'claude-opus-5', name: 'Claude Opus 5', inputPerMTok: 5, outputPerMTok: 25 },
   { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', inputPerMTok: 2, outputPerMTok: 10 },
   { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', inputPerMTok: 1, outputPerMTok: 5 },
@@ -29,11 +40,11 @@ export function supportsEffort(model: string): boolean {
 }
 
 /** The current Claude model at build time; configurable in Settings. */
-export const DEFAULT_AI_MODEL = 'claude-opus-5';
+export const DEFAULT_AI_MODEL = 'claude-opus-5-6';
 
 /** Cost estimate in USD from the token counts, using the price list (0 for an unknown model). */
 export function estimateAiCost(model: string, inputTokens: number, outputTokens: number): number {
-  const m = AI_MODELS.find((x) => x.id === model);
+  const m = AI_MODELS.find((x) => x.id === model) ?? LEGACY_AI_MODELS.find((x) => x.id === model);
   if (!m) return 0;
   return (inputTokens * m.inputPerMTok + outputTokens * m.outputPerMTok) / 1_000_000;
 }

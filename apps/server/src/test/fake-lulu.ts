@@ -19,6 +19,18 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 
+/** Lulu's `maxLength` on address fields (its spec since late 2026); the fake answers 400 like Lulu. */
+const ADDRESS_MAX: Record<string, number> = { name: 35, organization: 30, street1: 30, street2: 30, city: 30, phone_number: 20, postcode: 64 };
+function addressErrors(addr: Record<string, string> | undefined, required: readonly string[]): Record<string, string[]> | undefined {
+  const out: Record<string, string[]> = {};
+  for (const k of required) if (!addr?.[k]) out[k] = ['This field is required.'];
+  for (const [k, max] of Object.entries(ADDRESS_MAX)) {
+    const v = addr?.[k];
+    if (typeof v === 'string' && v.length > max) out[k] = [`Ensure this field has no more than ${max} characters.`];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export interface FakeLuluOptions {
   port?: number;
   host?: string;
@@ -335,8 +347,8 @@ export async function startFakeLulu(opts: FakeLuluOptions = {}): Promise<FakeLul
   app.post<{ Body: { line_items?: LineItemIn[]; shipping_address?: Record<string, string>; shipping_option?: string } }>('/print-job-cost-calculations/', async (req, reply) => {
     if (!authed(req, reply)) return;
     const b = req.body ?? {};
-    const missing = ['street1', 'city', 'country_code', 'postcode', 'phone_number'].filter((k) => !b.shipping_address?.[k]);
-    if (missing.length > 0) return reply.code(400).send({ shipping_address: Object.fromEntries(missing.map((k) => [k, ['This field is required.']])) });
+    const addrErrors = addressErrors(b.shipping_address, ['street1', 'city', 'country_code', 'postcode', 'phone_number']);
+    if (addrErrors) return reply.code(400).send({ shipping_address: addrErrors });
     if (!b.shipping_option) return reply.code(400).send({ shipping_option: ['This field is required.'] });
     if (!b.line_items?.length) return reply.code(400).send({ line_items: ['This field is required.'] });
     return reply.code(201).send({ shipping_address: { ...b.shipping_address, warnings: [] }, ...costFor(b.line_items, b.shipping_option, b.shipping_address ?? {}) });
@@ -374,8 +386,8 @@ export async function startFakeLulu(opts: FakeLuluOptions = {}): Promise<FakeLul
     if (!b['contact_email']) errors['contact_email'] = ['This field is required.'];
     if (!b['shipping_level']) errors['shipping_level'] = ['This field is required.'];
     const addr = (b['shipping_address'] ?? {}) as Record<string, string>;
-    const missing = ['name', 'street1', 'city', 'country_code', 'postcode', 'phone_number'].filter((k) => !addr[k]);
-    if (missing.length > 0) errors['shipping_address'] = Object.fromEntries(missing.map((k) => [k, ['This field is required.']]));
+    const addrErrors = addressErrors(addr, ['name', 'street1', 'city', 'country_code', 'postcode', 'phone_number']);
+    if (addrErrors) errors['shipping_address'] = addrErrors;
     const items = (b['line_items'] ?? []) as Array<Record<string, unknown>>;
     if (items.length === 0) errors['line_items'] = ['This field is required.'];
     if (Object.keys(errors).length > 0) return reply.code(400).send(errors);

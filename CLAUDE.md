@@ -100,7 +100,7 @@ Root scripts call `corepack pnpm` internally so they work without pnpm on PATH.
   `pnpm format`. Match the surrounding style (single quotes, semicolons, 110 columns) by hand.
 - **Dependencies.** Few, and native ones must ship linux/amd64 + arm64 prebuilds (Docker installs
   without a compiler). `better-sqlite3` and `playwright` stay `false` in `allowBuilds`. Playwright is
-  pinned to 1.63.0 and `PLAYWRIGHT_VERSION` in `docker/Dockerfile` must match.
+  pinned to 1.66.1 and `PLAYWRIGHT_VERSION` in `docker/Dockerfile` must match.
 - **TSX under `tsx watch`** compiles with the classic JSX runtime unless the file starts with
   `/** @jsxRuntime automatic */ /** @jsxImportSource react */` (see `packages/pages`). Any new
   server-side TSX needs those pragmas.
@@ -132,16 +132,22 @@ Root scripts call `corepack pnpm` internally so they work without pnpm on PATH.
 | Templates | `packages/layout/src/templates.ts` | page templates + unused spread/cover templates (`cover-editorial`, `map`, `panorama-spread`) |
 | Formats | `packages/shared/src/format.ts` | `FORMAT_PRESETS`, `LuluProduct`, `luluPodPackageId` |
 | Web | `apps/web/src/pages/*.tsx` | Router in `App.tsx`; `Shell` = sidebar + `RequireAuth`; editor logic is pure in `lib/editor.ts`; `Viewer.tsx` (`/s/:token`) uses plain `fetch`, never `lib/api.ts` (its 401 handler redirects to login); book-page cards live in `components/{Preflight,Share,CoverCard}.tsx` |
-| Specs | `specs/` | Vendored Immich 3.2.0 OpenAPI (types generated, gitignored) and Lulu OpenAPI |
+| Specs | `specs/` | Vendored Immich 4.0.1 OpenAPI (types generated, gitignored) and Lulu OpenAPI |
 
 Large files that are easy to mis-edit: `NewBook.tsx` (1150 lines), `Review.tsx` (860), `Editor.tsx` (1250), `orders.ts` (750).
 Prefer a new file next to them over growing them; when editing, anchor on a unique multi-line snippet.
 
 ## Verified external facts (do not re-research)
 
-- Immich 3.2.0: auth `x-api-key`; album contents via `POST /search/metadata` with `albumIds` and
+- Immich 4.0.1 (spec vendored 2026-12; 3.2+ servers answer the same for what we call): auth `x-api-key`; album contents via `POST /search/metadata` with `albumIds` and
   cursor paging (`GET /albums/{id}` has no assets); no geo radius in search, geo only through
   `/timeline/buckets` + `/timeline/bucket?bbox=`, `/map/markers`, `/search/places`; face boxes only from `GET /faces?id=`.
+  4.0 removed `albums`, `facets`, `assets.total` and `resized` from search responses and made person/user
+  `name` nullable. The top-level search filters we send (`albumIds`, `personIds`, dates, `type`) are
+  deprecated since 3.2.0 in favour of a `filter` object but still accepted in 4.0.1.
+- Lulu address limits (spec since late 2026): name 35, street1/street2/city/organization 30,
+  phone 20, postcode 64. `ShippingAddressInput` enforces them for new orders; stored orders keep
+  the looser `ShippingAddress`. Rate limits: validate-interior 3/min, validate-cover 6/min.
 - Lulu: dotted `pod_package_id` (`0850X0850.FC.PRE.CW.080CW444.MXX`), casewrap 24 to 800 pages,
   interior = single pages with 0.125 in bleed and no marks, cover = one spread sized by
   `POST /cover-dimensions/` (answers width + height only, in pt/mm/inch; no spine), PDFs fetched by

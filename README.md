@@ -16,7 +16,7 @@ Turn an [Immich](https://immich.app) library into printed photo books. immich-bo
 
 ## Quick start (Dockge)
 
-Requirements: Docker with Compose, an Immich server (3.x; the client is generated against 3.2.0), and a way to reach the app from a browser. Ordering from Lulu additionally needs the app reachable from the internet over HTTPS (for example through a Cloudflare Tunnel) so Lulu can download the PDFs.
+Requirements: Docker with Compose, an Immich server (3.2 or later; the client is generated against 4.0.1), and a way to reach the app from a browser. Ordering from Lulu additionally needs the app reachable from the internet over HTTPS (for example through a Cloudflare Tunnel) so Lulu can download the PDFs.
 
 1. In Dockge, create a new stack called `immich-bookbinder` and paste [`docker/compose.yaml`](docker/compose.yaml).
 2. In the stack's `.env` panel, paste [`docker/.env.example`](docker/.env.example). Set `SECRET_KEY` (`openssl rand -hex 32`), `ADMIN_PASSWORD`, `PUBLIC_URL` and `TZ`.

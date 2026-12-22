@@ -84,6 +84,17 @@ info:
       -H 'Content-Type: application/json'
     ```
 
+    ## Rate Limits
+    To keep the API reliable for everyone, requests are rate limited per client IP address. The same limits apply to the production and the sandbox environment.
+
+    | Requests | Limit |
+    | --- | --- |
+    | `POST /validate-interior/` | 3 requests per minute |
+    | `POST /validate-cover/` | 6 requests per minute |
+    | All other Print API requests, combined | 1200 requests per minute |
+
+    The 1200 requests per minute are shared by all other endpoints: once you reach it, every one of them responds with HTTP status `429 Too Many Requests` until the next minute starts. Wait before retrying, ideally with an exponential backoff, and spread large batches (for example, recalculating prices for a whole catalog) over time.
+
     ## Select a Product
     Lulu's Print API offers a wide range of products. Each product is represented by a collection of 6 core components, combined to generate a code called **pod_package_id**, which in turn is a unique identifying SKU for the final composition of the product you are printing.
     > Trim Size + Color + Print Quality + Bind + Paper/PPI + Cover Finish/Linen Color/Foil Color = **pod_package_id**
@@ -198,6 +209,8 @@ info:
     * **IN_PRODUCTION**: Print-Job submitted to printer.
     * **SHIPPED**: Print-Job is fully shipped.
     * **DELIVERED**: Print-Job has been delivered by the carrier. This is supported by USPS, FedEx, and UPS.
+
+    **Note:** The Delivered status is not supported by all carriers we work with; as a result, certain print jobs may not update to this final status.
 
     There are a few more status that can occur when there is a problem with the Print-Job:
     * **REJECTED**: When there is a problem with the input data or the file, Lulu will reject a Print-Job with a detailed error message. Please [contact our experts](https://help.api.lulu.com) if you need help in resolving this issue.
@@ -319,6 +332,7 @@ paths:
                   description: The shipping address for calculating Print-Job cost
                   properties:
                     city:
+                      maxLength: 30
                       type: string
                     country_code:
                       description: '[ISO 3166-2](https://en.wikipedia.org/wiki/ISO_3166-2) country code'
@@ -335,9 +349,11 @@ paths:
                       type: boolean
                     name:
                       description: Full name of the person, including first and last name.
+                      maxLength: 35
                       type: string
                     organization:
                       description: Name of an organization. Required if no person name is given.
+                      maxLength: 30
                       type: string
                     phone_number:
                       description: "Validation Regex Pattern: `^\\+?[\\d\\s\\-.\\/()]{8,20}$`\n"
@@ -353,9 +369,11 @@ paths:
                       type: string
                     street1:
                       description: First address line
+                      maxLength: 30
                       type: string
                     street2:
                       description: Second address line
+                      maxLength: 30
                       type: string
                     title:
                       enum:
@@ -2393,6 +2411,7 @@ paths:
                   description: The shipping address of the customer.
                   properties:
                     city:
+                      maxLength: 30
                       type: string
                     country_code:
                       description: '[ISO 3166-2](https://en.wikipedia.org/wiki/ISO_3166-2) country code'
@@ -2411,9 +2430,11 @@ paths:
                       type: boolean
                     name:
                       description: Full name of the person, including first and last name.
+                      maxLength: 35
                       type: string
                     organization:
                       description: Name of an organization. Required if no person name is given.
+                      maxLength: 30
                       type: string
                     phone_number:
                       description: "Shipping carriers require a phone number for handling delivery issues. If no phone number
@@ -2431,9 +2452,11 @@ paths:
                       type: string
                     street1:
                       description: First address line
+                      maxLength: 30
                       type: string
                     street2:
                       description: Second address line
+                      maxLength: 30
                       type: string
                     title:
                       enum:
@@ -3900,6 +3923,7 @@ paths:
                   description: The shipping address of the customer.
                   properties:
                     city:
+                      maxLength: 30
                       type: string
                     country_code:
                       description: '[ISO 3166-2](https://en.wikipedia.org/wiki/ISO_3166-2) country code'
@@ -3918,9 +3942,11 @@ paths:
                       type: boolean
                     name:
                       description: Full name of the person, including first and last name.
+                      maxLength: 35
                       type: string
                     organization:
                       description: Name of an organization. Required if no person name is given.
+                      maxLength: 30
                       type: string
                     phone_number:
                       description: Shipping carriers require a phone number for handling delivery issues. If no phone number
@@ -3938,9 +3964,11 @@ paths:
                       type: string
                     street1:
                       description: First address line
+                      maxLength: 30
                       type: string
                     street2:
                       description: Second address line
+                      maxLength: 30
                       type: string
                     title:
                       enum:
@@ -6241,7 +6269,7 @@ paths:
         * `pod_package_id`
         * `currency` only required if you don't want USD
 
-        A valid `state_code` must be included in the shipping address to receive accurate shipping information.
+        A valid `state` must be included in the shipping address to receive accurate shipping information.
 
         <details close>
           <summary>Countries that require valid state code (ISO 3166-1 alpha-2 code in parentheses)</summary>
@@ -6376,7 +6404,7 @@ paths:
                   city: Washington
                   country: US
                   postcode: '20540'
-                  state_code: DC
+                  state: DC
                   street1: 101 Independence Ave SE
               required:
                 - line_items
@@ -6539,7 +6567,7 @@ paths:
                 "city": "Washington",
                 "country": "US",
                 "postcode": "20540",
-                "state_code": "DC",
+                "state": "DC",
                 "street1": "101 Independence Ave SE"
               }
             })
@@ -6585,7 +6613,7 @@ paths:
                 "city": "Washington",
                 "country": "US",
                 "postcode": "20540",
-                "state_code": "DC",
+                "state": "DC",
                 "street1": "101 Independence Ave SE"
               }
             })
@@ -6621,7 +6649,7 @@ paths:
                   "city": "Washington",
                   "country": "US",
                   "postcode": "20540",
-                  "state_code": "DC",
+                  "state": "DC",
                   "street1": "101 Independence Ave SE"
                 }
               })
@@ -6638,7 +6666,7 @@ paths:
               .header("Authorization", "Check Authentication menu")
               .header("Cache-Control", "no-cache")
               .header("Content-Type", "application/json")
-              .body("{\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"page_count\": 32,\n      \"pod_package_id\": \"0600X0900.BW.STD.PB.060UW444.MXX\",\n      \"quantity\": 1\n    },\n    {\n      \"page_count\": 324,\n      \"pod_package_id\": \"0850X1100.FC.STD.PB.060UW444.MXX\",\n      \"quantity\": 2\n    }\n  ],\n  \"shipping_address\": {\n    \"city\": \"Washington\",\n    \"country\": \"US\",\n    \"postcode\": \"20540\",\n    \"state_code\": \"DC\",\n    \"street1\": \"101 Independence Ave SE\"\n  }\n}")
+              .body("{\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"page_count\": 32,\n      \"pod_package_id\": \"0600X0900.BW.STD.PB.060UW444.MXX\",\n      \"quantity\": 1\n    },\n    {\n      \"page_count\": 324,\n      \"pod_package_id\": \"0850X1100.FC.STD.PB.060UW444.MXX\",\n      \"quantity\": 2\n    }\n  ],\n  \"shipping_address\": {\n    \"city\": \"Washington\",\n    \"country\": \"US\",\n    \"postcode\": \"20540\",\n    \"state\": \"DC\",\n    \"street1\": \"101 Independence Ave SE\"\n  }\n}")
               .asString();
         - lang: Javascript
           source: |
@@ -6665,7 +6693,7 @@ paths:
                 "city": "Washington",
                 "country": "US",
                 "postcode": "20540",
-                "state_code": "DC",
+                "state": "DC",
                 "street1": "101 Independence Ave SE"
               }
             });
@@ -6705,7 +6733,7 @@ paths:
                 "city": "Washington",
                 "country": "US",
                 "postcode": "20540",
-                "state_code": "DC",
+                "state": "DC",
                 "street1": "101 Independence Ave SE"
               }
             }'

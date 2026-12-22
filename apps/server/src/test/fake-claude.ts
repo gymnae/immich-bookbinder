@@ -74,7 +74,9 @@ export async function startFakeClaude(opts: { port?: number; host?: string } = {
   const failNext = { status: 0, count: 0 };
 
   app.post<{ Body: MessagesBody }>('/v1/messages', async (req, reply) => {
-    if (req.headers['x-api-key'] === 'bad-key') return reply.code(401).send({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+    // SDK 1.x (API version 2026-10-21) sends the key as `Authorization: Bearer`; the API takes either header.
+    const key = req.headers['x-api-key'] ?? req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (key === 'bad-key') return reply.code(401).send({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (failNext.count > 0) {
       failNext.count--;
       return reply.code(failNext.status).send({ type: 'error', error: { type: 'api_error', message: `fake failure ${failNext.status}` } });

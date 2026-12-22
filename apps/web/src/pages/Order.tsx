@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { FORMAT_PRESETS, luluPodPackageId, SHIPPING_LEVEL_LABELS, ShippingAddress, ShippingLevel } from '@bookbinder/shared';
+import { FORMAT_PRESETS, LULU_ADDRESS_LIMITS, luluPodPackageId, SHIPPING_LEVEL_LABELS, type ShippingAddress, ShippingAddressInput, ShippingLevel } from '@bookbinder/shared';
 import type { Book, LuluBinding, LuluFinish, LuluPaper, LuluProduct, RenderJob, ShippingOption } from '@bookbinder/shared';
 import { PageHeader } from '../components/Shell.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -156,9 +156,9 @@ function ShippingLevelPicker({ value, onChange, options, currency }: { value: Sh
   );
 }
 
-function AddressField({ label, value, onChange, required, hint, type = 'text', autoComplete }: { label: string; value: string; onChange: (v: string) => void; required?: boolean; hint?: string; type?: string; autoComplete?: string }) {
+function AddressField({ label, value, onChange, required, hint, type = 'text', autoComplete }: { label: string; value: string; onChange: (v: string) => void; required?: boolean; hint?: string | undefined; type?: string; autoComplete?: string }) {
   return (
-    <Field label={required ? label : `${label} (optional)`} hint={hint}>
+    <Field label={required ? label : `${label} (optional)`} {...(hint ? { hint } : {})}>
       {({ id, describedBy }) => <TextInput id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={describedBy} autoComplete={autoComplete} required={required} />}
     </Field>
   );
@@ -243,7 +243,7 @@ export function OrderPage() {
   const canOrder = blockers.length === 0;
   const busy = orders.data?.some((o) => o.status === 'validating' || o.status === 'draft') ?? false;
 
-  const parsed = ShippingAddress.safeParse({ ...address, street2: address.street2 || undefined, state_code: address.state_code || undefined });
+  const parsed = ShippingAddressInput.safeParse({ ...address, street2: address.street2 || undefined, state_code: address.state_code || undefined });
   const addressErrors = new Map<string, string>();
   if (!parsed.success) for (const i of parsed.error.issues) addressErrors.set(String(i.path[0]), i.message);
 
@@ -323,11 +323,11 @@ export function OrderPage() {
           <form className="card card--pad stack" onSubmit={onSubmit} noValidate>
             <h2 className="h2">Ship to</h2>
             <div className="form-grid">
-              <AddressField label="Full name" value={address.name} onChange={(v) => set({ name: v })} required autoComplete="name" />
+              <AddressField label="Full name" value={address.name} onChange={(v) => set({ name: v })} required autoComplete="name" hint={err('name') ?? `Up to ${LULU_ADDRESS_LIMITS.name} characters.`} />
               <AddressField label="Email" value={address.email} onChange={(v) => set({ email: v })} required type="email" autoComplete="email" hint={err('email') ?? 'The carrier may use it for delivery notices.'} />
-              <AddressField label="Street" value={address.street1} onChange={(v) => set({ street1: v })} required autoComplete="address-line1" />
-              <AddressField label="Street, line 2" value={address.street2 ?? ''} onChange={(v) => set({ street2: v })} autoComplete="address-line2" />
-              <AddressField label="City" value={address.city} onChange={(v) => set({ city: v })} required autoComplete="address-level2" />
+              <AddressField label="Street" value={address.street1} onChange={(v) => set({ street1: v })} required autoComplete="address-line1" hint={err('street1') ?? `Up to ${LULU_ADDRESS_LIMITS.street1} characters per line.`} />
+              <AddressField label="Street, line 2" value={address.street2 ?? ''} onChange={(v) => set({ street2: v })} autoComplete="address-line2" hint={err('street2')} />
+              <AddressField label="City" value={address.city} onChange={(v) => set({ city: v })} required autoComplete="address-level2" hint={err('city')} />
               <AddressField label="State / province code" value={address.state_code ?? ''} onChange={(v) => set({ state_code: v.toUpperCase() })} hint="Required for US, CA, AU, MX and a few others (e.g. TX)." autoComplete="address-level1" />
               <AddressField label="Postcode" value={address.postcode} onChange={(v) => set({ postcode: v })} required autoComplete="postal-code" />
               <AddressField label="Country code" value={address.country_code} onChange={(v) => set({ country_code: v.toUpperCase().slice(0, 2) })} required hint={err('country_code') ?? 'Two letters, e.g. US, GB, DE.'} autoComplete="country" />

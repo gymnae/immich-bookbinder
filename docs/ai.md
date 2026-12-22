@@ -19,8 +19,8 @@ only image producer the AI code can reach, so a larger variant cannot leak by ac
 `fake-claude` test records every image's byte size and the test asserts each is well under 60 KB.
 
 The key is stored AES-256-GCM encrypted in the settings table (like the Immich and Lulu secrets)
-and is never returned by the API. The model is selectable (Opus 5 by default; Sonnet 5 and Haiku
-4.5 are cheaper) and every job records its input/output tokens, the number of requests and an
+and is never returned by the API. The model is selectable (Opus 5.6 by default; Sonnet 5.6 and
+Haiku 5.5 are cheaper; a model saved from an earlier version stays selected and keeps working) and every job records its input/output tokens, the number of requests and an
 estimated cost from Anthropic's list prices. The estimate is informational; the invoice is what
 counts.
 

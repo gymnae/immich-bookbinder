@@ -87,20 +87,20 @@ describe('Claude features against the fakes', () => {
   it('refuses every feature until Claude is enabled with a key, and tests the key', async () => {
     expect((await job('captions')).statusCode).toBe(409);
     const off = await t.app.inject({ method: 'PUT', url: '/api/settings/ai', headers: { cookie }, payload: { enabled: true } });
-    expect(off.json().ai).toEqual({ enabled: true, apiKeySet: false, model: 'claude-opus-5' });
+    expect(off.json().ai).toEqual({ enabled: true, apiKeySet: false, model: 'claude-opus-5-6' });
     expect((await job('captions')).statusCode).toBe(409);
-    const bad = await t.app.inject({ method: 'PUT', url: '/api/settings/ai', headers: { cookie }, payload: { enabled: true, apiKey: 'bad-key', model: 'claude-sonnet-5' } });
-    expect(bad.json().ai).toEqual({ enabled: true, apiKeySet: true, model: 'claude-sonnet-5' });
+    const bad = await t.app.inject({ method: 'PUT', url: '/api/settings/ai', headers: { cookie }, payload: { enabled: true, apiKey: 'bad-key', model: 'claude-sonnet-5-6' } });
+    expect(bad.json().ai).toEqual({ enabled: true, apiKeySet: true, model: 'claude-sonnet-5-6' });
     expect(JSON.stringify(bad.json())).not.toContain('bad-key');
     const failed = (await t.app.inject({ method: 'POST', url: '/api/ai/test', headers: { cookie } })).json();
     expect(failed.ok).toBe(false);
     expect(failed.error).toMatch(/401/);
     await t.app.inject({ method: 'PUT', url: '/api/settings/ai', headers: { cookie }, payload: { enabled: true, apiKey: 'sk-ant-test' } });
     const ok = (await t.app.inject({ method: 'POST', url: '/api/ai/test', headers: { cookie } })).json();
-    expect(ok).toMatchObject({ ok: true, model: 'claude-sonnet-5' });
+    expect(ok).toMatchObject({ ok: true, model: 'claude-sonnet-5-6' });
     expect(ok.usage.requests).toBe(1);
     expect(ok.usage.costUsd).toBeGreaterThan(0);
-    expect(claude.requests.at(-1)?.model).toBe('claude-sonnet-5');
+    expect(claude.requests.at(-1)?.model).toBe('claude-sonnet-5-6');
   });
 
   it('writes captions and chapter titles only where nothing was typed, sending thumbnails only', async () => {
@@ -130,7 +130,7 @@ describe('Claude features against the fakes', () => {
     expect((await job('foreword')).statusCode).toBe(409); // one job per book at a time
     await t.app.ai.idle();
     const [done] = await jobs();
-    expect(done).toMatchObject({ kind: 'captions', status: 'done', model: 'claude-sonnet-5' });
+    expect(done).toMatchObject({ kind: 'captions', status: 'done', model: 'claude-sonnet-5-6' });
     expect(done!.result!.captions).toBeGreaterThan(0);
     expect(done!.result!.skipped).toBe(2); // the typed caption and the typed chapter title
     expect(done!.usage!.requests).toBeGreaterThan(0);

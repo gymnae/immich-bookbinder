@@ -69,6 +69,21 @@ export const ShippingAddress = z.object({
 });
 export type ShippingAddress = z.infer<typeof ShippingAddress>;
 
+/** Lulu's own field limits (`maxLength` in its spec since late 2026); longer values fail at Lulu. */
+export const LULU_ADDRESS_LIMITS = { name: 35, street1: 30, street2: 30, city: 30 } as const;
+const luluMax = (n: number) => `At most ${n} characters (Lulu's limit)`;
+
+/**
+ * A new order's address: `ShippingAddress` within Lulu's limits. Stored orders and the saved last
+ * address keep the looser `ShippingAddress`, so rows written before the limits still load.
+ */
+export const ShippingAddressInput = ShippingAddress.extend({
+  name: z.string().trim().min(1).max(LULU_ADDRESS_LIMITS.name, luluMax(LULU_ADDRESS_LIMITS.name)),
+  street1: z.string().trim().min(1).max(LULU_ADDRESS_LIMITS.street1, luluMax(LULU_ADDRESS_LIMITS.street1)),
+  street2: z.string().trim().max(LULU_ADDRESS_LIMITS.street2, luluMax(LULU_ADDRESS_LIMITS.street2)).optional(),
+  city: z.string().trim().min(1).max(LULU_ADDRESS_LIMITS.city, luluMax(LULU_ADDRESS_LIMITS.city)),
+});
+
 /** A pet saved in Settings (M7): the smart query that finds it and up to ten example photos. */
 export const SavedPet = z.object({
   id: z.string().min(1),
@@ -133,7 +148,7 @@ export const SettingsView = z.object({
     /** The address of the last order, pre-filled on the next one. */
     lastAddress: ShippingAddress.optional(),
   }),
-  ai: z.object({ enabled: z.boolean(), apiKeySet: z.boolean(), model: z.string().default('claude-opus-5') }),
+  ai: z.object({ enabled: z.boolean(), apiKeySet: z.boolean(), model: z.string().default('claude-opus-5-6') }),
   pets: z.array(SavedPet).default([]),
   notifications: NotificationSettingsView.default(() => NotificationSettingsView.parse({ configured: false })),
   publicUrl: z.string().optional(),
@@ -166,7 +181,7 @@ export const REQUIRED_IMMICH_PERMISSIONS = [
 export type RequiredImmichPermission = (typeof REQUIRED_IMMICH_PERMISSIONS)[number];
 
 /** Immich server version the vendored OpenAPI spec (specs/immich-openapi.json) describes. */
-export const SUPPORTED_IMMICH_VERSION = '3.2.0';
+export const SUPPORTED_IMMICH_VERSION = '4.0.1';
 
 /* ---------- Print readiness (M4) ---------- */
 
@@ -466,7 +481,7 @@ export type OrderView = z.infer<typeof OrderView>;
 export const PrepareOrderInput = z.object({
   quantity: z.number().int().min(1).max(100).default(1),
   shippingLevel: ShippingLevel.default('MAIL'),
-  shippingAddress: ShippingAddress,
+  shippingAddress: ShippingAddressInput,
   /** Lulu's contact for the job; defaults to the address email. */
   contactEmail: z.email().optional(),
   /** Further books shipped in the same parcel (M7): each needs current print and cover renders. */

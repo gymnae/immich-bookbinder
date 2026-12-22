@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { AI_MODELS } from '@bookbinder/shared';
+import { AI_MODELS, LEGACY_AI_MODELS } from '@bookbinder/shared';
 import { Icon } from './Icon.tsx';
 import { Button, Chip, Dot, Field, Note, PasswordInput, Select, Skeleton } from './ui.tsx';
 import { formatUsd } from './AiCard.tsx';
@@ -119,9 +119,13 @@ export function AiSection() {
                   touch();
                 }}
               >
-                {AI_MODELS.map((m) => (
+                {[
+                  ...AI_MODELS,
+                  // A model saved before the list moved on stays selectable rather than silently showing another.
+                  ...(AI_MODELS.some((m) => m.id === model) ? [] : [LEGACY_AI_MODELS.find((m) => m.id === model) ?? { id: model, name: model, inputPerMTok: 0, outputPerMTok: 0 }]),
+                ].map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} · ${m.inputPerMTok} / ${m.outputPerMTok}
+                    {AI_MODELS.includes(m) ? `${m.name} · $${m.inputPerMTok} / $${m.outputPerMTok}` : `${m.name} (older model)`}
                   </option>
                 ))}
               </Select>
